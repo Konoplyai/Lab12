@@ -1,37 +1,39 @@
 /**
  * Стан фільтрів каталогу. Ключі об'єкта стану збігаються з атрибутами
  * name полів форми #filters-form: query, category, inStock, sort.
+ * Форма й адреса - межа програми: значення звідти - довільні рядки (їх
+ * можна змінити в DevTools чи в адресному рядку), тому кожне перевіряється
+ * функцією-перевіркою, а невідоме замінюється значенням з DEFAULT_STATE.
  */
 import { formatCategory } from './format.js';
-import { CATEGORIES } from './types/product.js';
-import { DEFAULT_STATE, SORT_KEYS } from './types/filter-state.js';
+import { DEFAULT_STATE } from './types/filter-state.js';
+import { isCategoryFilter, isSortKey } from './guards.js';
+import { readText } from './form-values.js';
 const MAX_QUERY_LENGTH = 100;
-function isValidCategory(value) {
-    return value === 'all' || CATEGORIES.includes(value);
-}
-/** Стан з полів форми (FormData). */
-export function readFilterState(form) {
-    const data = new FormData(form);
+/**
+ * Стан з даних форми. Функція отримує FormData, а не форму: FormData є і
+ * в Node.js, тож функцію можна перевірити поза браузером.
+ */
+export function readFilterState(data) {
+    const category = readText(data, 'category');
+    const sort = readText(data, 'sort');
     return {
-        query: String(data.get('query') ?? DEFAULT_STATE.query),
-        category: String(data.get('category') ?? DEFAULT_STATE.category),
-        inStock: data.get('inStock') === 'true',
-        sort: String(data.get('sort') ?? DEFAULT_STATE.sort),
+        query: readText(data, 'query').slice(0, MAX_QUERY_LENGTH),
+        category: isCategoryFilter(category) ? category : DEFAULT_STATE.category,
+        inStock: readText(data, 'inStock') === 'true',
+        sort: isSortKey(sort) ? sort : DEFAULT_STATE.sort,
     };
 }
-/**
- * Стан з рядка запиту адреси. Адреса - дані від користувача, тому кожне
- * значення перевіряється: недопустиме замінюється значенням за замовчуванням.
- */
+/** Стан з рядка запиту адреси; get() повертає string | null. */
 export function parseFilterState(search) {
     const params = new URLSearchParams(search);
     const category = params.get('category') ?? DEFAULT_STATE.category;
     const sort = params.get('sort') ?? DEFAULT_STATE.sort;
     return {
         query: (params.get('query') ?? DEFAULT_STATE.query).slice(0, MAX_QUERY_LENGTH),
-        category: isValidCategory(category) ? category : DEFAULT_STATE.category,
+        category: isCategoryFilter(category) ? category : DEFAULT_STATE.category,
         inStock: params.get('inStock') === 'true',
-        sort: SORT_KEYS.includes(sort) ? sort : DEFAULT_STATE.sort,
+        sort: isSortKey(sort) ? sort : DEFAULT_STATE.sort,
     };
 }
 /** Адреса сторінки зі станом у параметрах; значення за замовчуванням не записуються. */
@@ -53,12 +55,29 @@ export function buildFilterUrl(state, href) {
     url.search = params.toString();
     return url.href;
 }
+/**
+ * Поля форми за атрибутами name. namedItem повертає RadioNodeList | Element | null:
+ * для групи перемикачів - список, для окремого поля - елемент; обидва
+ * варіанти звужуються instanceof.
+ */
+export function getFilterControls(form) {
+    const { elements } = form;
+    const query = elements.namedItem('query');
+    const categories = elements.namedItem('category');
+    const inStock = elements.namedItem('inStock');
+    const sort = elements.namedItem('sort');
+    if (!(query instanceof HTMLInputElement) || !(categories instanceof RadioNodeList)
+        || !(inStock instanceof HTMLInputElement) || !(sort instanceof HTMLSelectElement)) {
+        throw new Error('Форма фільтрів не має потрібних полів');
+    }
+    return { query, categories, inStock, sort };
+}
 /** Значення полів форми за станом (під час завантаження сторінки з адреси). */
-export function writeFilterState(form, state) {
-    form.elements.query.value = state.query;
-    form.elements.category.value = state.category;
-    form.elements.inStock.checked = state.inStock;
-    form.elements.sort.value = state.sort;
+export function writeFilterState(controls, state) {
+    controls.query.value = state.query;
+    controls.categories.value = state.category;
+    controls.inStock.checked = state.inStock;
+    controls.sort.value = state.sort;
 }
 /** Текст порожнього стану з умовами, за якими нічого не знайдено. */
 export function describeEmptyResult(state) {
