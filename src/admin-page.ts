@@ -15,12 +15,15 @@ import {
   toLookup,
   validateForm,
 } from './form-validation.js';
-
-const RULES = toLookup(PRODUCT_RULES);
-const DEPENDENCIES = toLookup(PRODUCT_DEPENDENCIES);
+import type { RuleContext } from './form-validation.js';
 import { formDataToItem, imageNameFromFile, readFormValues } from './form-data.js';
 import { hidePreview, renderPreview } from './preview.js';
 import { todayIso } from './dates.js';
+import type { Product } from './types/product.js';
+
+const RULES = toLookup(PRODUCT_RULES);
+const DEPENDENCIES = toLookup(PRODUCT_DEPENDENCIES);
+const PARSE_ERROR = 'Значення поля не відповідає моделі даних. Оберіть значення зі списку й надішліть форму ще раз.';
 
 const form = requireElement('#product-form', HTMLFormElement);
 const summary = requireElement('#product-form-errors', HTMLDivElement);
@@ -33,13 +36,18 @@ form.noValidate = true;
 form.classList.add('form--enhanced');
 connectErrorSummary(summary);
 
-function buildContext() {
+function buildContext(): RuleContext {
   return { items: products, currentId: null, today: todayIso(new Date()), values: readFormValues(form) };
+}
+
+/** Новий id - наступний після найбільшого; масив products не змінюється. */
+function nextId(items: readonly Product[]): number {
+  return Math.max(0, ...items.map((product) => product.id)) + 1;
 }
 
 connectLiveValidation(form, { rules: RULES, dependencies: DEPENDENCIES, getContext: buildContext });
 
-let imageUrl = null;
+let imageUrl: string | null = null;
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();
@@ -51,18 +59,23 @@ form.addEventListener('submit', (event) => {
     return;
   }
   const formData = new FormData(form);
+  // get() повертає string | File | null: файл звужується instanceof File
   const file = formData.get('image');
-  // Новий id - наступний після найбільшого; масив products не змінюється
-  const result = formDataToItem(formData, imageNameFromFile(file.name));
+  const image = file instanceof File ? imageNameFromFile(file.name) : 'image-new';
+  const result = formDataToItem(formData, image);
   if (!result.ok) {
-    reportInvalidField(form, result.field, 'Значення поля не відповідає моделі даних');
+    status.textContent = '';
+    reportInvalidField(form, result.field, PARSE_ERROR);
     return;
   }
-  const item = { id: Math.max(...products.map((product) => product.id)) + 1, ...result.item };
+  const item: Product = { id: nextId(products), ...result.item };
   if (imageUrl !== null) {
     URL.revokeObjectURL(imageUrl);
+    imageUrl = null;
   }
-  imageUrl = URL.createObjectURL(file);
+  if (file instanceof File && file.size > 0) {
+    imageUrl = URL.createObjectURL(file);
+  }
   renderPreview(preview, item, template, window.location.href, imageUrl);
   status.textContent = `Товар «${item.title}» перевірено. Нижче - картка й дані, які в ЛР 15 буде надіслано на сервер.`;
 });
