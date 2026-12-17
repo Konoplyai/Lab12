@@ -6,12 +6,16 @@
  * і data-pattern-message.
  */
 import { CHAR_FORMS, formatDate, pluralize } from './format.js';
-function formatLimit(field, value) {
-    return field.type === 'date' ? formatDate(value) : value;
-}
+import { getMaxLength, getMinLength } from './form-fields.js';
+/** Властивості ValidityState, для яких є повідомлення, у порядку перевірки. */
+const VALIDITY_KEYS = [
+    'valueMissing', 'badInput', 'typeMismatch', 'patternMismatch', 'tooShort',
+    'tooLong', 'rangeUnderflow', 'rangeOverflow', 'stepMismatch',
+];
 function missingMessage(field) {
-    if (field.dataset.missingMessage) {
-        return field.dataset.missingMessage;
+    const custom = field.dataset.missingMessage;
+    if (custom !== undefined && custom !== '') {
+        return custom;
     }
     switch (field.type) {
         case 'radio':
@@ -26,6 +30,31 @@ function missingMessage(field) {
             return 'Заповніть це поле';
     }
 }
+/** Межа для повідомлення: дата - у форматі для людини. */
+function formatLimit(field, value) {
+    return field.type === 'date' ? formatDate(value) : value;
+}
+/** min, max і step є лише в полі введення: інші типи звужуються до запасного тексту. */
+function rangeMessage(field, edge) {
+    if (!(field instanceof HTMLInputElement)) {
+        return 'Значення поза допустимими межами';
+    }
+    const limit = edge === 'min' ? field.min : field.max;
+    if (field.type === 'date') {
+        return edge === 'min'
+            ? `Дата має бути не раніше ${formatLimit(field, limit)}`
+            : `Дата має бути не пізніше ${formatLimit(field, limit)}`;
+    }
+    return edge === 'min' ? `Вкажіть значення не менше ${limit}` : `Вкажіть значення не більше ${limit}`;
+}
+function stepMessage(field) {
+    const step = field instanceof HTMLInputElement ? field.step : '';
+    if (step === '1' || step === '') {
+        return 'Вкажіть ціле число';
+    }
+    const digits = step.split('.')[1]?.length ?? 0;
+    return `Вкажіть значення з кроком ${step} (не більше ${digits} знаків після коми)`;
+}
 const MESSAGES = {
     valueMissing: missingMessage,
     badInput: (field) => (field.type === 'date' ? 'Введіть повну дату' : 'Введіть число'),
@@ -33,21 +62,21 @@ const MESSAGES = {
         ? 'Введіть адресу пошти у форматі name@example.com'
         : 'Введіть значення у правильному форматі'),
     patternMismatch: (field) => field.dataset.patternMessage ?? 'Значення не відповідає потрібному формату',
-    tooShort: (field) => `Введіть щонайменше ${field.minLength} ${pluralize(field.minLength, CHAR_FORMS)} (зараз ${field.value.length})`,
-    tooLong: (field) => `Введіть не більше ${field.maxLength} ${pluralize(field.maxLength, CHAR_FORMS)} (зараз ${field.value.length})`,
-    rangeUnderflow: (field) => (field.type === 'date'
-        ? `Дата має бути не раніше ${formatLimit(field, field.min)}`
-        : `Вкажіть значення не менше ${field.min}`),
-    rangeOverflow: (field) => (field.type === 'date'
-        ? `Дата має бути не пізніше ${formatLimit(field, field.max)}`
-        : `Вкажіть значення не більше ${field.max}`),
-    stepMismatch: (field) => (field.step === '1' || field.step === ''
-        ? 'Вкажіть ціле число'
-        : `Вкажіть значення з кроком ${field.step} (не більше ${String(field.step).split('.')[1]?.length ?? 0} знаків після коми)`),
+    tooShort: (field) => {
+        const min = getMinLength(field);
+        return `Введіть щонайменше ${min} ${pluralize(min, CHAR_FORMS)} (зараз ${field.value.length})`;
+    },
+    tooLong: (field) => {
+        const max = getMaxLength(field);
+        return `Введіть не більше ${max} ${pluralize(max, CHAR_FORMS)} (зараз ${field.value.length})`;
+    },
+    rangeUnderflow: (field) => rangeMessage(field, 'min'),
+    rangeOverflow: (field) => rangeMessage(field, 'max'),
+    stepMismatch: stepMessage,
 };
 /** Повідомлення для першої вбудованої помилки поля або порожній рядок. */
 export function getNativeMessage(field) {
-    const failed = Object.keys(MESSAGES).find((key) => field.validity[key]);
+    const failed = VALIDITY_KEYS.find((key) => field.validity[key]);
     return failed === undefined ? '' : MESSAGES[failed](field);
 }
 //# sourceMappingURL=messages.js.map

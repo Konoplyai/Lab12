@@ -11,8 +11,13 @@ import {
   connectErrorSummary,
   connectLiveValidation,
   renderErrorSummary,
+  reportInvalidField,
+  toLookup,
   validateForm,
 } from './form-validation.js';
+
+const RULES = toLookup(PRODUCT_RULES);
+const DEPENDENCIES = toLookup(PRODUCT_DEPENDENCIES);
 import { formDataToItem, imageNameFromFile, readFormValues } from './form-data.js';
 import { hidePreview, renderPreview } from './preview.js';
 import { todayIso } from './dates.js';
@@ -32,13 +37,13 @@ function buildContext() {
   return { items: products, currentId: null, today: todayIso(new Date()), values: readFormValues(form) };
 }
 
-connectLiveValidation(form, { rules: PRODUCT_RULES, dependencies: PRODUCT_DEPENDENCIES, getContext: buildContext });
+connectLiveValidation(form, { rules: RULES, dependencies: DEPENDENCIES, getContext: buildContext });
 
 let imageUrl = null;
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();
-  const errors = validateForm(form, PRODUCT_RULES, buildContext());
+  const errors = validateForm(form, RULES, buildContext());
   renderErrorSummary(summary, errors);
   if (errors.length > 0) {
     status.textContent = '';
@@ -48,10 +53,12 @@ form.addEventListener('submit', (event) => {
   const formData = new FormData(form);
   const file = formData.get('image');
   // Новий id - наступний після найбільшого; масив products не змінюється
-  const item = formDataToItem(formData, {
-    id: Math.max(...products.map((product) => product.id)) + 1,
-    image: imageNameFromFile(file.name),
-  });
+  const result = formDataToItem(formData, imageNameFromFile(file.name));
+  if (!result.ok) {
+    reportInvalidField(form, result.field, 'Значення поля не відповідає моделі даних');
+    return;
+  }
+  const item = { id: Math.max(...products.map((product) => product.id)) + 1, ...result.item };
   if (imageUrl !== null) {
     URL.revokeObjectURL(imageUrl);
   }

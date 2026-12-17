@@ -10,8 +10,11 @@ import {
   connectErrorSummary,
   connectLiveValidation,
   renderErrorSummary,
+  toLookup,
   validateForm,
 } from './form-validation.js';
+
+const RULES = toLookup(REVIEW_RULES);
 import { readFormValues } from './form-data.js';
 
 const form = document.querySelector('#review-form');
@@ -24,11 +27,11 @@ if (form !== null) {
   form.noValidate = true;
   form.classList.add('form--enhanced');
   connectErrorSummary(summary);
-  connectLiveValidation(form, { rules: REVIEW_RULES, getContext });
+  connectLiveValidation(form, { rules: RULES, getContext });
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    const errors = validateForm(form, REVIEW_RULES, getContext());
+    const errors = validateForm(form, RULES, getContext());
     renderErrorSummary(summary, errors);
     if (errors.length > 0) {
       status.textContent = '';

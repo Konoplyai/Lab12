@@ -11,8 +11,13 @@ import {
   connectErrorSummary,
   connectLiveValidation,
   renderErrorSummary,
+  reportInvalidField,
+  toLookup,
   validateForm,
 } from './form-validation.js';
+
+const RULES = toLookup(PRODUCT_RULES);
+const DEPENDENCIES = toLookup(PRODUCT_DEPENDENCIES);
 import { fillForm, formDataToItem, imageNameFromFile, readFormValues } from './form-data.js';
 import { hidePreview, renderPreview } from './preview.js';
 import { todayIso } from './dates.js';
@@ -54,13 +59,13 @@ if (product === null) {
   const buildContext = () => ({
     items: products, currentId: product.id, today: todayIso(new Date()), values: readFormValues(form),
   });
-  connectLiveValidation(form, { rules: PRODUCT_RULES, dependencies: PRODUCT_DEPENDENCIES, getContext: buildContext });
+  connectLiveValidation(form, { rules: RULES, dependencies: DEPENDENCIES, getContext: buildContext });
 
   let imageUrl = null;
 
   form.addEventListener('submit', (event) => {
     event.preventDefault();
-    const errors = validateForm(form, PRODUCT_RULES, buildContext());
+    const errors = validateForm(form, RULES, buildContext());
     renderErrorSummary(summary, errors);
     if (errors.length > 0) {
       status.textContent = '';
@@ -71,11 +76,12 @@ if (product === null) {
     const file = formData.get('image');
     const hasNewImage = file instanceof File && file.size > 0;
     // Характеристики й фасування у формі не редагуються - беремо з даних товару
-    const item = {
-      ...formDataToItem(formData, { id: product.id, image: hasNewImage ? imageNameFromFile(file.name) : product.image }),
-      specs: product.specs,
-      packages: product.packages,
-    };
+    const result = formDataToItem(formData, hasNewImage ? imageNameFromFile(file.name) : product.image);
+    if (!result.ok) {
+      reportInvalidField(form, result.field, 'Значення поля не відповідає моделі даних');
+      return;
+    }
+    const item = { id: product.id, ...result.item, specs: product.specs, packages: product.packages };
     if (imageUrl !== null) {
       URL.revokeObjectURL(imageUrl);
       imageUrl = null;

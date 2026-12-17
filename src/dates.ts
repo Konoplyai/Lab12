@@ -4,7 +4,7 @@
  */
 
 /** Місцева дата у форматі РРРР-ММ-ДД (як значення input type="date"). */
-export function todayIso(now) {
-  const pad = (number) => String(number).padStart(2, '0');
+export function todayIso(now: Date): string {
+  const pad = (number: number): string => String(number).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }

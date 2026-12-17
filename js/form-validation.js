@@ -6,13 +6,31 @@
  * власне повідомлення очищується, інакше поле лишалося б некоректним назавжди.
  */
 import { getNativeMessage } from './messages.js';
+import { getFields, getMaxLength, getMinLength, isFormField } from './form-fields.js';
+/**
+ * Об'єкт правил (PRODUCT_RULES) має конкретні ключі, а field.name - довільний
+ * рядок, тож RULES[field.name] не компілюється (TS7053). Об'єкт один раз
+ * перетворюється на Map, а get чесно повертає undefined для невідомого ключа.
+ */
+export function toLookup(record) {
+    return new Map(Object.entries(record));
+}
+export function getRules(rules, name) {
+    return rules.get(name) ?? [];
+}
 /** Усі елементи групи з тим самим name (перемикачі, група прапорців) або саме поле. */
 export function getGroupMembers(field) {
     const control = field.form?.elements.namedItem(field.name);
-    return typeof RadioNodeList !== 'undefined' && control instanceof RadioNodeList ? [...control] : [field];
+    return control instanceof RadioNodeList ? Array.from(control).filter(isFormField) : [field];
 }
 function isGroup(field) {
     return getGroupMembers(field).length > 1;
+}
+/** Поле за атрибутом name; для групи - перший її елемент. */
+export function findField(form, name) {
+    const control = form.elements.namedItem(name);
+    const field = control instanceof RadioNodeList ? control[0] : control;
+    return isFormField(field) ? field : null;
 }
 /**
  * Елемент для тексту помилки: біля групи (fieldset) або під полем (id поля + '-error').
@@ -20,26 +38,26 @@ function isGroup(field) {
  */
 export function getErrorElement(field) {
     if (isGroup(field)) {
-        return field.closest('fieldset').querySelector('.form__error');
+        const error = field.closest('fieldset')?.querySelector('.form__error');
+        return error instanceof HTMLElement ? error : null;
     }
     return field.ownerDocument.getElementById(`${field.id}-error`);
 }
 /** Підпис поля для зведення: текст <label> або <legend> групи. */
 export function getFieldLabel(field) {
     const text = isGroup(field)
-        ? field.closest('fieldset').querySelector('legend').textContent
-        : field.labels[0]?.textContent ?? field.name;
-    return text.replace(/\s*\(обов'язково\)\s*$/, '').trim();
+        ? field.closest('fieldset')?.querySelector('legend')?.textContent
+        : field.labels?.[0]?.textContent;
+    return (text ?? field.name).replace(/\s*\(обов'язково\)\s*$/, '').trim();
 }
-/** Поля, які перевіряються: по одному на поле чи групу, без прихованих полів і кнопок. */
+/** Поля, які перевіряються: по одному на поле чи групу, без прихованих і вимкнених. */
 export function getValidatableFields(form) {
     const seen = new Set();
-    return [...form.elements].filter((element) => {
-        const isControl = ['INPUT', 'SELECT', 'TEXTAREA'].includes(element.tagName);
-        if (!isControl || element.type === 'hidden' || element.disabled || element.name === '' || seen.has(element.name)) {
+    return getFields(form).filter((field) => {
+        if (field.type === 'hidden' || field.disabled || field.name === '' || seen.has(field.name)) {
             return false;
         }
-        seen.add(element.name);
+        seen.add(field.name);
         return true;
     });
 }
@@ -47,7 +65,9 @@ export function getValidatableFields(form) {
 function getRuleValue(field) {
     const members = getGroupMembers(field);
     if (members.length > 1 && field.type === 'checkbox') {
-        return members.filter((member) => member.checked).map((member) => member.value);
+        return members
+            .filter((member) => member instanceof HTMLInputElement && member.checked)
+            .map((member) => member.value);
     }
     return field.value;
 }
@@ -62,11 +82,14 @@ export function validateField(field, rules, context) {
     if (nativeMessage !== '') {
         return nativeMessage;
     }
-    const ruleContext = { ...context, constraints: { minLength: field.minLength, maxLength: field.maxLength } };
-    for (const rule of rules[field.name] ?? []) {
+    const ruleContext = {
+        ...context,
+        constraints: { minLength: getMinLength(field), maxLength: getMaxLength(field) },
+    };
+    for (const rule of getRules(rules, field.name)) {
         const message = rule(getRuleValue(field), ruleContext);
         if (message !== '') {
-            members[0].setCustomValidity(message);
+            (members[0] ?? field).setCustomValidity(message);
             return message;
         }
     }
@@ -131,7 +154,7 @@ export function renderErrorSummary(summary, errors) {
     list.append(...errors.map(({ field, message }) => {
         const item = document.createElement('li');
         const link = document.createElement('a');
-        link.href = `#${getGroupMembers(field)[0].id}`;
+        link.href = `#${(getGroupMembers(field)[0] ?? field).id}`;
         link.textContent = `${getFieldLabel(field)}: ${message}`;
         item.append(link);
         return item;
@@ -145,8 +168,11 @@ export function renderErrorSummary(summary, errors) {
  */
 export function connectErrorSummary(summary) {
     summary.addEventListener('click', (event) => {
+        if (!(event.target instanceof Element)) {
+            return;
+        }
         const link = event.target.closest('a[href^="#"]');
-        if (link === null) {
+        if (!(link instanceof HTMLAnchorElement)) {
             return;
         }
         const target = summary.ownerDocument.getElementById(link.hash.slice(1));
@@ -157,27 +183,36 @@ export function connectErrorSummary(summary) {
         }
     });
 }
+/**
+ * Помилка, яку знайшла не валідація, а перетворення даних (formDataToItem
+ * повернув { ok: false, field }): повідомлення біля поля й фокус на ньому.
+ */
+export function reportInvalidField(form, name, message) {
+    const field = findField(form, name);
+    if (field !== null) {
+        showFieldError(field, message);
+        field.focus();
+    }
+}
 /** Перемикачі, прапорці, списки й файли перевіряються за подією change. */
 function isChoiceControl(field) {
-    return ['radio', 'checkbox', 'file'].includes(field.type) || field.tagName === 'SELECT';
+    return field instanceof HTMLSelectElement || ['radio', 'checkbox', 'file'].includes(field.type);
 }
 function isValidatable(field) {
-    return ['INPUT', 'SELECT', 'TEXTAREA'].includes(field.tagName) && field.type !== 'hidden' && field.name !== '';
+    return field.type !== 'hidden' && field.name !== '';
 }
 /**
  * Перевірка під час роботи з формою - «пізно повідомити, швидко зняти»:
- * - input: поле без показаної помилки не перевіряється; з показаною -
- *   перевіряється на кожен символ, і помилка зникає, щойно значення коректне;
- * - focusout (blur не спливає): текстове поле перевіряється й показує помилку;
- * - change: перемикачі, прапорці, списки й файли - одразу після вибору;
- * - після зміни поля повторно перевіряються залежні поля, якщо на них уже є помилка.
- * Обробники реєструються на формі й визначають поле через event.target.
- * getContext викликається під час кожної перевірки, тож значення інших полів свіжі.
+ * input перевіряє лише поле з показаною помилкою; focusout (blur не
+ * спливає) - текстове поле; change - перемикачі, прапорці, списки й файли;
+ * після зміни поля повторно перевіряються залежні поля з показаною помилкою.
+ * event.target має тип EventTarget | null, тому звужується isFormField.
  */
-export function connectLiveValidation(form, { rules, dependencies = {}, getContext }) {
+export function connectLiveValidation(form, options) {
+    const { rules, dependencies = new Map(), getContext } = options;
     const recheckDependents = (field) => {
-        for (const name of dependencies[field.name] ?? []) {
-            const dependent = form.elements.namedItem(name);
+        for (const name of dependencies.get(field.name) ?? []) {
+            const dependent = findField(form, name);
             if (dependent !== null && hasShownError(dependent)) {
                 checkField(dependent, rules, getContext());
             }
@@ -185,7 +220,7 @@ export function connectLiveValidation(form, { rules, dependencies = {}, getConte
     };
     form.addEventListener('input', (event) => {
         const field = event.target;
-        if (!isValidatable(field) || isChoiceControl(field)) {
+        if (!isFormField(field) || !isValidatable(field) || isChoiceControl(field)) {
             return;
         }
         if (hasShownError(field)) {
@@ -195,16 +230,16 @@ export function connectLiveValidation(form, { rules, dependencies = {}, getConte
     });
     form.addEventListener('focusout', (event) => {
         const field = event.target;
-        if (isValidatable(field) && !isChoiceControl(field)) {
+        if (isFormField(field) && isValidatable(field) && !isChoiceControl(field)) {
             checkField(field, rules, getContext());
         }
     });
     form.addEventListener('change', (event) => {
         const field = event.target;
-        if (!isValidatable(field) || !isChoiceControl(field)) {
+        if (!isFormField(field) || !isValidatable(field) || !isChoiceControl(field)) {
             return;
         }
-        checkField(getGroupMembers(field)[0], rules, getContext());
+        checkField(getGroupMembers(field)[0] ?? field, rules, getContext());
         recheckDependents(field);
     });
 }
