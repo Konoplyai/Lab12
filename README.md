@@ -1,6 +1,6 @@
 # Грядка — сайт каталогу товарів для саду й городу
 
-**Клієнтські технології Web-програмування. Лабораторна робота №11.** Переведення клієнтського коду на TypeScript: компілятор, модель даних і чисті функції.
+**Клієнтські технології Web-програмування. Лабораторна робота №12.** Типізація роботи з DOM і подіями: завершення переведення проєкту на TypeScript.
 
 Виконав: Конопля Іван, ІН-42/1.
 
@@ -22,9 +22,9 @@
 ## Структура
 
 ```
-Lab11/
+Lab12/
 ├── package.json, package-lock.json, tsconfig.json
-├── src/             (вихідний код .ts і ще не переведені .js)
+├── src/             (вихідний код TypeScript)
 ├── js/              (результат компіляції, не редагувати)
 ├── index.html
 ├── details.html
@@ -52,7 +52,7 @@ Lab11/
 
 Вихідний код - у `src/`, каталог `js/`, який підключають сторінки, створює компілятор TypeScript 7 (`npx tsc`). Файли в `js/` не редагуються вручну. До ЛР 19, де з'явиться збирання, `js/` зберігається в репозиторії, бо GitHub Pages публікує сайт з гілки `main` без кроку збирання; перед кожним комітом виконується `npm run build`.
 
-Проєкт змішаний: модулі без звернень до DOM переведено на TypeScript, модулі роботи з DOM і точки входу лишаються на JavaScript до ЛР 12 (`allowJs: true`, `checkJs: false`).
+З ЛР 12 у `src/` немає жодного файлу `.js`: увесь код типізовано, у `tsconfig.json` немає `allowJs` і `checkJs`, увімкнено `noEmitOnError` (з помилкою типів `js/` не оновлюється).
 
 ```
 npm install          # TypeScript як залежність розробки
@@ -74,6 +74,22 @@ npm run typecheck    # лише перевірка типів (tsc --noEmit)
 | `src/validators.ts` | правила типу `Validator`, `PRODUCT_RULES satisfies Partial<Record<keyof NewProduct, readonly Validator[]>>` |
 
 Типи для кожного поля моделі - у стовпці «Тип TypeScript» словника [docs/model.md](docs/model.md).
+
+### Робота з DOM і подіями (ЛР 12)
+
+| Модуль | Що в ньому |
+|---|---|
+| `src/guards.ts` | функції-перевірки `isCategory`, `isCategoryFilter`, `isSortKey`, `isSeason`, `isRating` за масивами `as const` |
+| `src/form-values.ts` | `readText`, `readAllText`, `parseOptionalNumber` - явна обробка `string \| File \| null` |
+| `src/dom.ts` | `requireElement(selector, HTMLFormElement, root)` - перевірка `instanceof`, результат точного типу |
+| `src/card.ts`, `src/catalog.ts`, `src/stats.ts`, `src/highlight.ts` | картка з шаблону через `document.importNode`, рендер каталогу й статистики |
+| `src/actions.ts` | `CARD_ACTIONS`, `CardAction`, `isCardAction`, `handleCatalogClick` зі звуженням `event.target`, вичерпний `switch` |
+| `src/filters.ts` | `readFilterState(data: FormData)` - невідомі значення замінюються `DEFAULT_STATE` |
+| `src/details.ts` | рендер сторінки деталей за `LookupResult` |
+| `src/form-fields.ts` | `FormField`, `isFormField`, `getFields` |
+| `src/messages.ts`, `src/form-validation.ts` | повідомлення за `ValidityState`, правила через `Map`, показ помилок |
+| `src/form-data.ts`, `src/preview.ts` | `ParseResult`, `formDataToItem`, `fillForm`, попередній перегляд |
+| `src/main.ts`, `src/details-page.ts`, `src/admin-page.ts`, `src/admin-edit-page.ts`, `src/feedback.ts` | точки входу: знаходять елементи, реєструють обробники, викликають функції модулів |
 
 ## Валідація форм (ЛР 10)
 
@@ -160,4 +176,4 @@ npm run typecheck    # лише перевірка типів (tsc --noEmit)
 
 ## Сайт
 
-https://konoplyai.github.io/Lab11/
+https://konoplyai.github.io/Lab12/
