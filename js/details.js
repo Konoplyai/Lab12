@@ -1,13 +1,19 @@
 /**
- * Сторінка деталей: пошук товару за параметром адреси і рендер за шаблоном.
- * Пошук товару - lookupItem у collection.ts; buildPageTitle - чиста функція; решта отримує шаблони,
- * контейнер і базову адресу через параметри й нічого не шукає на сторінці сама.
+ * Сторінка деталей: рендер товару за шаблоном або стану «не знайдено» за
+ * результатом lookupItem. buildPageTitle - чиста функція; решта отримує
+ * шаблони, контейнер і базову адресу через параметри й нічого не шукає
+ * на сторінці сама.
  */
 import { buildDetailsUrl, buildImagePath, formatAvailability, formatCategory, formatDate, formatPrice, formatQuantity, } from './format.js';
+import { requireElement } from './dom.js';
 const SITE_NAME = 'Грядка';
 /** «Назва товару — Грядка» або «Позицію не знайдено — Грядка». */
 export function buildPageTitle(title) {
     return `${title ?? 'Позицію не знайдено'} — ${SITE_NAME}`;
+}
+/** id з рядка запиту: string | null, перевірку робить lookupItem. */
+export function readItemId(search) {
+    return new URLSearchParams(search).get('id');
 }
 /** Пара «назва - значення» для списку характеристик (div > dt + dd). */
 function createDetailRow(name, value) {
@@ -16,12 +22,7 @@ function createDetailRow(name, value) {
     const term = document.createElement('dt');
     term.textContent = name;
     const definition = document.createElement('dd');
-    if (value instanceof Node) {
-        definition.append(value);
-    }
-    else {
-        definition.textContent = value;
-    }
+    definition.append(value);
     row.append(term, definition);
     return { row, definition };
 }
@@ -38,7 +39,7 @@ function fillCharacteristics(list, item) {
     category.definition.dataset.category = item.category;
     const price = createDetailRow('Ціна', createData(item.price, formatPrice(item.price)));
     price.definition.className = 'product__price';
-    if (item.priceUnit) {
+    if (item.priceUnit !== null) {
         price.definition.append(` ${item.priceUnit}`);
     }
     const date = document.createElement('time');
@@ -48,9 +49,9 @@ function fillCharacteristics(list, item) {
     status.definition.dataset.inStock = String(item.inStock);
     list.replaceChildren(category.row, createDetailRow('Артикул', item.sku).row, price.row, createDetailRow('На складі', createData(item.stock, formatQuantity(item.stock))).row, createDetailRow('Надійшов', date).row, status.row, ...item.specs.map((spec) => createDetailRow(spec.name, spec.value).row));
 }
-/** Рядки таблиці фасувань з вкладеного масиву packages. */
+/** Рядки таблиці фасувань з вкладеного масиву packages (у HTMLTableSectionElement). */
 function fillPackages(table, item) {
-    table.querySelector('caption').textContent = `Доступні фасування: ${item.title}`;
+    requireElement('caption', HTMLTableCaptionElement, table).textContent = `Доступні фасування: ${item.title}`;
     const rows = item.packages.map((pack) => {
         const row = document.createElement('tr');
         const label = document.createElement('th');
@@ -64,52 +65,62 @@ function fillPackages(table, item) {
         row.append(label, contents, price);
         return row;
     });
-    table.querySelector('tbody').replaceChildren(...rows);
+    requireElement('tbody', HTMLTableSectionElement, table).replaceChildren(...rows);
 }
 /** Створює <article> товару з шаблону; нікуди його не вставляє. */
 export function createProductView(item, template) {
-    const fragment = template.content.cloneNode(true);
-    const article = fragment.querySelector('.product');
+    const fragment = document.importNode(template.content, true);
+    const article = requireElement('.product', HTMLElement, fragment);
     article.id = `product-${item.id}`;
     article.dataset.id = String(item.id);
-    article.querySelector('.product__title').textContent = item.title;
+    requireElement('.product__title', HTMLHeadingElement, article).textContent = item.title;
     const sizes = [400, 800];
-    article.querySelector('source').srcset = sizes
+    requireElement('source', HTMLSourceElement, article).srcset = sizes
         .map((width) => `${buildImagePath(item.image, width).replace('.jpg', '.webp')} ${width}w`).join(', ');
-    const image = article.querySelector('.product__image');
+    const image = requireElement('.product__image', HTMLImageElement, article);
     image.src = buildImagePath(item.image, 800);
     image.srcset = sizes.map((width) => `${buildImagePath(item.image, width)} ${width}w`).join(', ');
     image.alt = item.imageAlt;
-    fillCharacteristics(article.querySelector('.product__details'), item);
-    article.querySelector('.product__description').textContent = item.description;
-    fillPackages(article.querySelector('.data-table'), item);
-    const form = article.querySelector('.review-form');
-    form.elements.id.value = String(item.id);
-    form.elements.productId.value = String(item.id);
+    fillCharacteristics(requireElement('.product__details', HTMLDListElement, article), item);
+    requireElement('.product__description', HTMLParagraphElement, article).textContent = item.description;
+    fillPackages(requireElement('.data-table', HTMLTableElement, article), item);
+    const form = requireElement('.review-form', HTMLFormElement, article);
+    requireElement('[name="id"]', HTMLInputElement, form).value = String(item.id);
+    requireElement('[name="productId"]', HTMLInputElement, form).value = String(item.id);
     return article;
 }
-/** Показує товар або стан «не знайдено» в контейнері сторінки. */
-export function renderProduct(item, root, productTemplate, notFoundTemplate) {
-    if (item === null) {
-        root.replaceChildren(notFoundTemplate.content.cloneNode(true));
-        return false;
+/**
+ * Показує товар або стан «не знайдено». switch за полем-ознакою status:
+ * до result.item можна звернутися лише в гілці 'found'.
+ */
+export function renderProduct(result, root, productTemplate, notFoundTemplate) {
+    switch (result.status) {
+        case 'found':
+            root.replaceChildren(createProductView(result.item, productTemplate));
+            return true;
+        case 'not-found':
+            root.replaceChildren(document.importNode(notFoundTemplate.content, true));
+            return false;
+        default: {
+            const unreachable = result;
+            throw new Error(`Невідомий результат пошуку ${String(unreachable)}`);
+        }
     }
-    root.replaceChildren(createProductView(item, productTemplate));
-    return true;
 }
 /** Останній пункт хлібних крихт - назва товару, середній - його категорія. */
-export function updateBreadcrumbs(list, item, baseHref) {
-    const category = list.querySelector('.breadcrumbs__category');
-    const current = list.querySelector('.breadcrumbs__current');
-    if (item === null) {
+export function updateBreadcrumbs(list, result, baseHref) {
+    const category = requireElement('.breadcrumbs__category', HTMLLIElement, list);
+    const current = requireElement('.breadcrumbs__current', HTMLAnchorElement, list);
+    if (result.status === 'not-found') {
         category.hidden = true;
         current.textContent = 'Позицію не знайдено';
         current.href = new URL('details.html', baseHref).href;
         return;
     }
+    const { item } = result;
     const categoryUrl = new URL('index.html', baseHref);
     categoryUrl.searchParams.set('category', item.category);
-    const categoryLink = category.querySelector('a');
+    const categoryLink = requireElement('a', HTMLAnchorElement, category);
     categoryLink.href = categoryUrl.href;
     categoryLink.textContent = formatCategory(item.category);
     current.textContent = item.title;
