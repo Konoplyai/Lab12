@@ -15,12 +15,12 @@ import { debounce } from './debounce.js';
 import { buildFilterUrl, describeEmptyResult, parseFilterState, readFilterState, writeFilterState, } from './filters.js';
 const SEARCH_DELAY_MS = 250;
 const NO_PRODUCTS_MESSAGE = 'У каталозі поки немає товарів.';
-const form = requireElement('#filters-form');
-const list = requireElement('#catalog-list');
-const template = requireElement('#product-card-template');
-const foundCount = requireElement('#catalog-count');
-const statsList = requireElement('#stats-list');
-const favoritesCounter = requireElement('#favorites-counter');
+const form = requireElement('#filters-form', HTMLFormElement);
+const list = requireElement('#catalog-list', HTMLUListElement);
+const template = requireElement('#product-card-template', HTMLTemplateElement);
+const foundCount = requireElement('#catalog-count', HTMLParagraphElement);
+const statsList = requireElement('#stats-list', HTMLDListElement);
+const favoritesCounter = requireElement('#favorites-counter', HTMLParagraphElement);
 // Стан інтерфейсу - один об'єкт; початкове значення - з адреси (або DEFAULT_STATE)
 let state = parseFilterState(window.location.search);
 const favorites = new Set();

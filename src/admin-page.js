@@ -17,11 +17,11 @@ import { formDataToItem, imageNameFromFile, readFormValues } from './form-data.j
 import { hidePreview, renderPreview } from './preview.js';
 import { todayIso } from './dates.js';
 
-const form = requireElement('#product-form');
-const summary = requireElement('#product-form-errors');
-const status = requireElement('#product-form-status');
-const preview = requireElement('#product-form-preview');
-const template = requireElement('#product-card-template');
+const form = requireElement('#product-form', HTMLFormElement);
+const summary = requireElement('#product-form-errors', HTMLDivElement);
+const status = requireElement('#product-form-status', HTMLParagraphElement);
+const preview = requireElement('#product-form-preview', HTMLElement);
+const template = requireElement('#product-card-template', HTMLTemplateElement);
 
 // Скрипт бере показ помилок на себе; без скрипта працює вбудована валідація
 form.noValidate = true;

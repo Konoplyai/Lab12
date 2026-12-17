@@ -3,61 +3,61 @@
  * Функція нічого не шукає на сторінці й нікуди не вставляє картку:
  * шаблон і базову адресу отримує через параметри, повертає готовий <li>.
  * Дані виводяться лише через textContent, властивості й атрибути.
+ * Типи елементів шаблону зафіксовано в коді: якщо в розмітці <data>
+ * замінити на <span>, перший рендер завершиться помилкою з назвою селектора.
  */
 import { buildDetailsUrl, buildImagePath, formatAvailability, formatCategory, formatDate, formatPrice, formatQuantity, } from './format.js';
 import { createHighlightedText } from './highlight.js';
-/**
- * options.favorite - чи товар у вибраному (стан кнопки «У вибране»
- * зберігається в точці входу й переживає повторні рендери);
- * options.query - пошуковий запит для виділення збігу в назві.
- */
+import { requireElement } from './dom.js';
 export function createCard(item, template, baseHref, options = {}) {
     const { favorite = false, query = '' } = options;
-    const fragment = template.content.cloneNode(true);
-    const card = fragment.querySelector('.product-card');
+    // importNode узагальнений: повертає DocumentFragment, а не Node, як cloneNode
+    const fragment = document.importNode(template.content, true);
+    const listItem = requireElement('.catalog__item', HTMLLIElement, fragment);
+    const card = requireElement('.product-card', HTMLElement, listItem);
     const detailsUrl = buildDetailsUrl(item.id, baseHref);
     card.id = `product-${item.id}`;
     card.dataset.id = String(item.id);
-    const titleLink = card.querySelector('.product-card__link');
+    const titleLink = requireElement('.product-card__link', HTMLAnchorElement, card);
     titleLink.replaceChildren(...createHighlightedText(item.title, query));
     titleLink.href = detailsUrl;
-    const image = card.querySelector('.product-card__image');
+    const image = requireElement('.product-card__image', HTMLImageElement, card);
     image.src = buildImagePath(item.image, 400);
     image.srcset = `${buildImagePath(item.image, 400)} 400w, ${buildImagePath(item.image, 800)} 800w`;
     image.alt = item.imageAlt;
-    card.querySelector('.product-card__summary').textContent = item.summary;
-    // Повний опис схований атрибутом hidden; id будується з id товару,
-    // тож він унікальний, і кнопка посилається на нього через aria-controls
-    const description = card.querySelector('.product-card__description');
+    requireElement('.product-card__summary', HTMLParagraphElement, card).textContent = item.summary;
+    // Повний опис схований атрибутом hidden; кнопка посилається на нього через aria-controls
+    const description = requireElement('.product-card__description', HTMLParagraphElement, card);
     description.id = `description-${item.id}`;
     description.textContent = item.description;
-    const toggle = card.querySelector('[data-action="toggle-description"]');
+    const toggle = requireElement('[data-action="toggle-description"]', HTMLButtonElement, card);
     toggle.setAttribute('aria-controls', description.id);
-    toggle.querySelector('.visually-hidden').textContent = `: ${item.title}`;
-    const favoriteButton = card.querySelector('[data-action="favorite"]');
+    requireElement('.visually-hidden', HTMLSpanElement, toggle).textContent = `: ${item.title}`;
+    const favoriteButton = requireElement('[data-action="favorite"]', HTMLButtonElement, card);
     favoriteButton.setAttribute('aria-pressed', String(favorite));
-    favoriteButton.querySelector('.visually-hidden').textContent = `: ${item.title}`;
-    const category = card.querySelector('.product-card__category');
+    requireElement('.visually-hidden', HTMLSpanElement, favoriteButton).textContent = `: ${item.title}`;
+    const category = requireElement('.product-card__category', HTMLElement, card);
     category.dataset.category = item.category; // колір бейджа з ЛР 5
     category.textContent = formatCategory(item.category);
-    // data-in-stock на позначці: за ним ЛР 5 додає ✔ / ✖ і приглушує
-    // картку через .product-card:has([data-in-stock="false"])
-    const status = card.querySelector('.product-card__status');
+    // data-in-stock: за ним ЛР 5 додає ✔ / ✖ і приглушує картку
+    const status = requireElement('.product-card__status', HTMLElement, card);
     status.dataset.inStock = String(item.inStock);
     status.textContent = formatAvailability(item.inStock);
-    const price = card.querySelector('.product-card__price data');
+    // value - властивість HTMLDataElement, dateTime - HTMLTimeElement
+    const price = requireElement('.product-card__price data', HTMLDataElement, card);
     price.value = String(item.price);
     price.textContent = formatPrice(item.price);
-    card.querySelector('.product-card__price-unit').textContent = item.priceUnit ? ` ${item.priceUnit}` : '';
-    const stock = card.querySelector('.product-card__stock data');
+    requireElement('.product-card__price-unit', HTMLSpanElement, card).textContent =
+        item.priceUnit === null ? '' : ` ${item.priceUnit}`;
+    const stock = requireElement('.product-card__stock data', HTMLDataElement, card);
     stock.value = String(item.stock);
     stock.textContent = formatQuantity(item.stock);
-    const date = card.querySelector('.product-card__date time');
+    const date = requireElement('.product-card__date time', HTMLTimeElement, card);
     date.dateTime = item.addedAt;
     date.textContent = formatDate(item.addedAt);
-    const more = card.querySelector('.product-card__more');
+    const more = requireElement('.product-card__more', HTMLAnchorElement, card);
     more.href = detailsUrl;
-    more.querySelector('.visually-hidden').textContent = `: ${item.title}`;
-    return fragment.firstElementChild;
+    requireElement('.visually-hidden', HTMLSpanElement, more).textContent = `: ${item.title}`;
+    return listItem;
 }
 //# sourceMappingURL=card.js.map

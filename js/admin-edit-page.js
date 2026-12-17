@@ -11,10 +11,10 @@ import { fillForm, formDataToItem, imageNameFromFile, readFormValues } from './f
 import { hidePreview, renderPreview } from './preview.js';
 import { todayIso } from './dates.js';
 const SITE_NAME = 'Грядка';
-const content = requireElement('#edit-content');
-const notFound = requireElement('#edit-not-found');
-const heading = requireElement('#edit-title');
-const breadcrumb = requireElement('.breadcrumbs__current');
+const content = requireElement('#edit-content', HTMLDivElement);
+const notFound = requireElement('#edit-not-found', HTMLElement);
+const heading = requireElement('#edit-title', HTMLHeadingElement);
+const breadcrumb = requireElement('.breadcrumbs__current', HTMLAnchorElement);
 const result = lookupItem(products, new URLSearchParams(window.location.search).get('id'));
 const product = result.status === 'found' ? result.item : null;
 if (product === null) {
@@ -25,11 +25,11 @@ if (product === null) {
     document.title = `Позицію не знайдено — ${SITE_NAME}`;
 }
 else {
-    const form = requireElement('#product-edit-form');
-    const summary = requireElement('#product-edit-form-errors');
-    const status = requireElement('#product-edit-form-status');
-    const preview = requireElement('#product-edit-form-preview');
-    const template = requireElement('#product-card-template');
+    const form = requireElement('#product-edit-form', HTMLFormElement);
+    const summary = requireElement('#product-edit-form-errors', HTMLDivElement);
+    const status = requireElement('#product-edit-form-status', HTMLParagraphElement);
+    const preview = requireElement('#product-edit-form-preview', HTMLElement);
+    const template = requireElement('#product-card-template', HTMLTemplateElement);
     heading.textContent = `Редагування: ${product.title}`;
     breadcrumb.textContent = product.title;
     breadcrumb.href = window.location.href;
