@@ -6,7 +6,7 @@
 import { products } from './data.js';
 import { requireElement } from './dom.js';
 import { renderCatalog } from './catalog.js';
-import { createCatalogClickHandler } from './actions.js';
+import { handleCatalogClick } from './actions.js';
 import { formatFavoritesCount, formatFoundCount } from './format.js';
 import { DEFAULT_STATE } from './types/filter-state.js';
 import { applyFilters, calculateStats, countByCategory } from './collection.js';
@@ -89,13 +89,15 @@ form.addEventListener('reset', () => {
   }
 });
 
-list.addEventListener('click', createCatalogClickHandler((id, pressed) => {
+function handleFavoriteToggle(id, pressed) {
   if (pressed) {
     favorites.add(id);
   } else {
     favorites.delete(id);
   }
   favoritesCounter.textContent = formatFavoritesCount(favorites.size);
-}));
+}
+
+list.addEventListener('click', (event) => handleCatalogClick(event, list, handleFavoriteToggle));
 
 update();

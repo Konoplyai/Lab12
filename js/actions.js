@@ -4,6 +4,13 @@
  * з'являться після наступних рендерів. Стан зберігається в атрибутах
  * ARIA, які розуміють і CSS, і програми екранного доступу.
  */
+import { requireElement } from './dom.js';
+/** Дії в картці - значення атрибута data-action; тип CardAction виводиться з масиву. */
+export const CARD_ACTIONS = ['favorite', 'toggle-description'];
+/** dataset.action має тип string | undefined: атрибута може не бути. */
+export function isCardAction(value) {
+    return CARD_ACTIONS.some((action) => action === value);
+}
 /** Перемикає aria-pressed кнопки «У вибране», повертає новий стан. */
 export function toggleFavorite(button) {
     const pressed = button.getAttribute('aria-pressed') === 'true';
@@ -12,36 +19,57 @@ export function toggleFavorite(button) {
 }
 /** Показує або ховає повний опис картки й змінює текст кнопки. */
 export function toggleDescription(button, card) {
-    const description = card.querySelector('.product-card__description');
+    const description = requireElement('.product-card__description', HTMLParagraphElement, card);
     const expanded = button.getAttribute('aria-expanded') === 'true';
     button.setAttribute('aria-expanded', String(!expanded));
     description.hidden = expanded;
-    button.querySelector('.product-card__toggle-text').textContent = expanded ? 'Показати опис' : 'Сховати опис';
+    requireElement('.product-card__toggle-text', HTMLSpanElement, button).textContent =
+        expanded ? 'Показати опис' : 'Сховати опис';
     return !expanded;
 }
 /** Кількість карток у списку, позначених «у вибраному». */
 export function countFavorites(list) {
     return list.querySelectorAll('[data-action="favorite"][aria-pressed="true"]').length;
 }
-/**
- * Створює обробник клацань для списку каталогу. Після натискання «У вибране»
- * викликає onFavoriteToggle(id, pressed): точка входу оновлює набір
- * вибраних товарів і лічильник, тож вибране переживає повторні рендери.
- */
-export function createCatalogClickHandler(onFavoriteToggle) {
-    return function handleCatalogClick(event) {
-        const button = event.target.closest('[data-action]');
-        if (button === null || !event.currentTarget.contains(button)) {
-            return;
-        }
-        const card = button.closest('.product-card');
-        if (button.dataset.action === 'favorite') {
+/** Вичерпна обробка дій: пропущений case - помилка компіляції. */
+function runAction(action, button, card, onFavoriteToggle) {
+    switch (action) {
+        case 'favorite': {
             const pressed = toggleFavorite(button);
-            onFavoriteToggle(Number(card.dataset.id), pressed);
+            const id = Number(card.dataset.id ?? '');
+            if (Number.isInteger(id)) {
+                onFavoriteToggle(id, pressed);
+            }
+            break;
         }
-        else if (button.dataset.action === 'toggle-description') {
+        case 'toggle-description':
             toggleDescription(button, card);
+            break;
+        default: {
+            const unreachable = action;
+            throw new Error(`Невідома дія ${String(unreachable)}`);
         }
-    };
+    }
+}
+/**
+ * Делегований обробник клацань у списку каталогу. event.target має тип
+ * EventTarget | null, тому звужується перевіркою instanceof Element, а
+ * кнопка - instanceof HTMLButtonElement. Список передається параметром
+ * (замість event.currentTarget, що теж EventTarget | null), тож його тип точний.
+ */
+export function handleCatalogClick(event, list, onFavoriteToggle) {
+    if (!(event.target instanceof Element)) {
+        return;
+    }
+    const button = event.target.closest('[data-action]');
+    if (!(button instanceof HTMLButtonElement) || !list.contains(button)) {
+        return;
+    }
+    const card = button.closest('.product-card');
+    const action = button.dataset.action;
+    if (!(card instanceof HTMLElement) || !isCardAction(action)) {
+        return;
+    }
+    runAction(action, button, card, onFavoriteToggle);
 }
 //# sourceMappingURL=actions.js.map
