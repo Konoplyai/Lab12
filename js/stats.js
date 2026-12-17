@@ -1,9 +1,10 @@
 /**
  * Панель статистики відібраних товарів: список визначень <dl>, який
- * перебудовується після кожної зміни стану. Обчислення - у collection.js,
+ * перебудовується після кожної зміни стану. Обчислення - у collection.ts,
  * тут лише відображення; замість null показується прочерк.
  */
 import { formatCategory, formatPrice } from './format.js';
+import { CATEGORIES } from './types/product.js';
 const DASH = '—';
 function createRow(name, value) {
     const row = document.createElement('div');
@@ -11,29 +12,28 @@ function createRow(name, value) {
     const term = document.createElement('dt');
     term.textContent = name;
     const definition = document.createElement('dd');
-    if (value instanceof Node) {
-        definition.append(value);
-    }
-    else {
-        definition.textContent = value;
-    }
+    definition.append(value);
     row.append(term, definition);
     return row;
 }
 function priceOrDash(value) {
     return value === null ? DASH : formatPrice(value);
 }
-/** Перелік категорій з кількістю товарів (лише ті, де є товари). */
+/**
+ * Перелік категорій з кількістю товарів (лише ті, де є товари). Обхід за
+ * масивом CATEGORIES, а не Object.entries: ключі мають тип Category, а не
+ * string, і порядок збігається з порядком чипів.
+ */
 function createCategoryList(byCategory) {
-    const entries = Object.entries(byCategory).filter(([, count]) => count > 0);
-    if (entries.length === 0) {
+    const present = CATEGORIES.filter((code) => byCategory[code] > 0);
+    if (present.length === 0) {
         return DASH;
     }
     const list = document.createElement('ul');
     list.className = 'stats__categories';
-    list.append(...entries.map(([code, count]) => {
+    list.append(...present.map((code) => {
         const item = document.createElement('li');
-        item.textContent = `${formatCategory(code)}: ${count}`;
+        item.textContent = `${formatCategory(code)}: ${byCategory[code]}`;
         return item;
     }));
     return list;

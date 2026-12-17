@@ -2,8 +2,16 @@
  * Рендер каталогу: картки з масиву або порожній стан.
  */
 import { createCard } from './card.js';
+import type { Product } from './types/product.js';
 
 const EMPTY_MESSAGE = 'Нічого не знайдено. Змініть запит або оберіть іншу категорію.';
+
+export interface CatalogOptions {
+  favorites?: ReadonlySet<number>; // id товарів у вибраному
+  query?: string;
+  emptyMessage?: string;
+  resetFormId?: string | null; // форма, яку скидає кнопка порожнього стану
+}
 
 /**
  * Порожній стан. Без класу catalog__item, щоб на нього не поширювалась
@@ -11,7 +19,7 @@ const EMPTY_MESSAGE = 'Нічого не знайдено. Змініть зап
  * Якщо передано resetFormId, додається кнопка скидання цієї форми
  * (type="reset" з атрибутом form працює й поза самою формою).
  */
-export function createEmptyState(message = EMPTY_MESSAGE, resetFormId = null) {
+export function createEmptyState(message: string = EMPTY_MESSAGE, resetFormId: string | null = null): HTMLLIElement {
   const item = document.createElement('li');
   item.className = 'catalog__empty';
   const text = document.createElement('p');
@@ -33,8 +41,14 @@ export function createEmptyState(message = EMPTY_MESSAGE, resetFormId = null) {
  * Замінює вміст списку одним викликом replaceChildren і повертає
  * кількість відрендерених карток (0 - показано порожній стан).
  */
-export function renderCatalog(items, list, template, baseHref, options = {}) {
-  const { favorites = new Set(), query = '', emptyMessage = EMPTY_MESSAGE, resetFormId = null } = options;
+export function renderCatalog(
+  items: readonly Product[],
+  list: HTMLUListElement,
+  template: HTMLTemplateElement,
+  baseHref: string,
+  options: CatalogOptions = {},
+): number {
+  const { favorites = new Set<number>(), query = '', emptyMessage = EMPTY_MESSAGE, resetFormId = null } = options;
   if (items.length === 0) {
     list.replaceChildren(createEmptyState(emptyMessage, resetFormId));
     return 0;
